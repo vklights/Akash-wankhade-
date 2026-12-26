@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // IMPORTANT: Replace these two sample emails with the exact two
+    // email addresses that are allowed to use this transport account.
+    function allowedUser() {
+      return signedIn() &&
+        request.auth.token.email in [
+          "BROTHER_EMAIL@example.com",
+          "YOUR_EMAIL@example.com"
+        ];
+    }
+
+    match /accounts/{accountId}/{collectionName}/{documentId} {
+      allow read, create, update, delete: if allowedUser();
+    }
+  }
+}
