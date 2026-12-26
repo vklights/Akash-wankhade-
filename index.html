@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10243e">
+<title>naksh transport</title>
+<style>
+:root{--navy:#10243e;--blue:#1d4ed8;--bg:#f3f6fb;--line:#e2e8f0;--muted:#64748b;--green:#15803d;--red:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#172033;font:15px Arial,sans-serif}
+header{background:var(--navy);color:white;padding:18px 16px}
+header .sub{color:#cbd5e1;font-size:13px;margin-top:5px}
+main{max-width:1100px;margin:auto;padding:14px}
+.panel,.stat{background:white;border:1px solid var(--line);border-radius:14px;padding:15px;margin-bottom:13px}
+h1{font-size:21px;margin:0}h2{font-size:17px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:13px}
+.stat small{color:var(--muted)}.stat strong{display:block;font-size:21px;margin-top:7px;overflow-wrap:anywhere}
+label{display:block;font-size:13px;color:#475569;margin:8px 0 3px}
+input,select,button{font:inherit;width:100%;padding:11px 12px;border:1px solid #cbd5e1;border-radius:9px;background:white}
+button{background:var(--blue);color:white;border:0;font-weight:700;cursor:pointer;margin-top:8px}
+button.secondary{background:#e8eef8;color:#17345a}button.danger{background:var(--red)}
+button:disabled{opacity:.55;cursor:not-allowed}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.tabs{display:flex;gap:7px;overflow:auto;margin:10px 0 14px}
+.tabs button{white-space:nowrap;width:auto;margin:0;padding:10px 14px;background:#e3eaf4;color:#17345a}
+.tabs button.active{background:var(--navy);color:white}
+.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:560px;font-size:13px}
+th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#f1f5f9;color:#334155}
+.muted{color:var(--muted);font-size:12px}.green{color:var(--green)}.red{color:var(--red)}
+.hidden{display:none!important}.notice{padding:11px;border-radius:9px;background:#eff6ff;color:#1e40af;font-size:13px;margin:10px 0}
+.status{font-size:12px;color:#cbd5e1;margin-top:8px}
+#toast{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:#172033;color:white;padding:11px 16px;border-radius:10px;display:none;z-index:5;max-width:90%}
+@media(max-width:650px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}main{padding:10px}}
+@media print{body{background:white}header,.no-print{display:none!important}main{padding:0}.panel,.stat{border:0}.tablewrap{overflow:visible}table{min-width:0;font-size:11px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🚛 Transport Hisab Pro</h1>
+  <div class="sub">Daily Trip • Customer Ledger • Payment • Monthly PDF</div>
+  <div class="status" id="connection">Not connected</div>
+</header>
+<main>
+<section id="loginPanel" class="panel">
+  <h2>Login / Create account</h2>
+  <div class="notice">Pehle neeche Firebase configuration aur allowed email rules setup karein. Dono mobile par same authorized email accounts use honge.</div>
+  <label>Email</label><input id="email" type="email" autocomplete="username" placeholder="your@email.com">
+  <label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Password">
+  <div class="row">
+    <button id="loginBtn">Login</button>
+    <button id="signupBtn" class="secondary">Create account</button>
+  </div>
+  <p class="muted">Create account ek baar har authorized user ke liye. Apna password kisi ke saath share na karein.</p>
+</section>
+
+<div id="app" class="hidden">
+  <section class="no-print row" style="margin-bottom:10px">
+    <div class="muted" id="who"></div><button id="logoutBtn" class="secondary" style="max-width:110px;margin:0">Logout</button>
+  </section>
+  <section class="stats">
+    <div class="stat"><small>Total Trips</small><strong id="totalTrips">0</strong></div>
+    <div class="stat"><small>Total Bill</small><strong id="totalBill">₹0</strong></div>
+    <div class="stat"><small>Total Received</small><strong class="green" id="totalPaid">₹0</strong></div>
+    <div class="stat"><small>Outstanding</small><strong class="red" id="totalDue">₹0</strong></div>
+  </section>
+
+  <nav class="tabs no-print">
+    <button class="active" data-tab="dashboard">Dashboard</button>
+    <button data-tab="customers">Customers</button>
+    <button data-tab="trip">Add Trip</button>
+    <button data-tab="payment">Receive Payment</button>
+    <button data-tab="ledger">Ledger & PDF</button>
+  </nav>
+
+  <section id="tab-dashboard" class="panel">
+    <h2>Monthly overview</h2>
+    <label>Month</label><input type="month" id="monthFilter">
+    <div class="tablewrap"><table><thead><tr><th>Customer</th><th>Trips</th><th>Bill</th><th>Paid</th><th>Balance</th></tr></thead><tbody id="summaryRows"></tbody></table></div>
+    <button class="secondary no-print" id="monthlyPdf">Print / Save Monthly PDF</button>
+  </section>
+
+  <section id="tab-customers" class="panel hidden">
+    <h2>Add customer</h2>
+    <div class="grid">
+      <div><label>Customer name</label><input id="customerName" placeholder="Customer name"></div>
+      <div><label>Mobile (optional)</label><input id="customerPhone" placeholder="Mobile number"></div>
+    </div>
+    <button id="addCustomer">Save customer</button>
+    <h2 style="margin-top:22px">Customer list</h2>
+    <div class="tablewrap"><table><thead><tr><th>Name</th><th>Mobile</th><th>Lifetime trips</th><th>Balance</th></tr></thead><tbody id="customerRows"></tbody></table></div>
+  </section>
+
+  <section id="tab-trip" class="panel hidden">
+    <h2>Daily trip entry</h2>
+    <label>Customer</label><select id="tripCustomer"></select>
+    <div class="grid">
+      <div><label>Date</label><input type="date" id="tripDate"></div>
+      <div><label>Number of trips</label><input type="number" min="1" step="1" id="tripCount" placeholder="e.g. 2"></div>
+    </div>
+    <label>Rate per trip (₹)</label><input type="number" min="0.01" step="0.01" id="tripRate" placeholder="e.g. 1500">
+    <label>Note (optional)</label><input id="tripNote" placeholder="Optional note">
+    <button id="saveTrip">Save trip entry</button>
+    <p class="muted">Total bill automatically = Number of trips × Rate per trip.</p>
+  </section>
+
+  <section id="tab-payment" class="panel hidden">
+    <h2>Receive customer payment</h2>
+    <label>Customer</label><select id="paymentCustomer"></select>
+    <div class="grid">
+      <div><label>Payment date</label><input type="date" id="paymentDate"></div>
+      <div><label>Amount received (₹)</label><input type="number" min="0.01" step="0.01" id="paymentAmount" placeholder="e.g. 5000"></div>
+    </div>
+    <label>Note (optional)</label><input id="paymentNote" placeholder="Cash / UPI / reference">
+    <button id="savePayment">Save payment</button>
+    <p class="muted">A customer can pay in multiple installments. All payments remain in the ledger.</p>
+  </section>
+
+  <section id="tab-ledger" class="panel hidden">
+    <h2>Customer ledger</h2>
+    <label>Select customer</label><select id="ledgerCustomer"></select>
+    <div id="ledgerSummary" class="notice">Select a customer to view their ledger.</div>
+    <div class="tablewrap"><table><thead><tr><th>Date</th><th>Entry</th><th>Trips</th><th>Rate</th><th>Debit / Bill</th><th>Credit / Paid</th></tr></thead><tbody id="ledgerRows"></tbody></table></div>
+    <button id="customerPdf" class="secondary no-print">Print / Save Customer PDF</button>
+  </section>
+</div>
+</main>
+<div id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+/* STEP 1: Replace these values with your Firebase Web App config. */
+const firebaseConfig = {
+  apiKey: "AIzaSyAyQW-UkeCus1YrA-6c4Z8VjfebDm7f9Qk",
+  authDomain: "transport-ka-pro.firebaseapp.com",
+  projectId: "transport-ka-pro",
+  storageBucket: "transport-ka-pro.firebasestorage.app",
+  messagingSenderId: "458640313720",
+  appId: "1:458640313720:web:cdc5a4fb5661af414f4c8d",
+  measurementId: "G-H86XXSBXZT"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+let currentUser=null, customers=[], trips=[], payments=[], unsubscribers=[];
+
+const $=id=>document.getElementById(id);
+const money=n=>"₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const today=new Date().toLocaleDateString("en-CA");
+$("tripDate").value=today;$("paymentDate").value=today;
+function toast(msg){$("toast").textContent=msg;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2800)}
+function safe(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function path(name){return collection(db,"accounts",currentUser.uid,name)}
+function stopListeners(){unsubscribers.forEach(fn=>fn());unsubscribers=[]}
+function totals(cid,month=""){
+ const ts=trips.filter(x=>x.customerId===cid&&(!month||x.date.startsWith(month)));
+ const ps=payments.filter(x=>x.customerId===cid&&(!month||x.date.startsWith(month)));
+ return {count:ts.reduce((s,x)=>s+Number(x.count),0),bill:ts.reduce((s,x)=>s+Number(x.count)*Number(x.rate),0),paid:ps.reduce((s,x)=>s+Number(x.amount),0)};
+}
+function fillSelects(){
+ const opts=customers.map(c=>`<option value="${c.id}">${safe(c.name)}</option>`).join("");
+ ["tripCustomer","paymentCustomer","ledgerCustomer"].forEach(id=>{
+  const el=$(id),old=el.value;
+  el.innerHTML='<option value="">Select customer</option>'+opts;
+  if(customers.some(c=>c.id===old))el.value=old;
+ });
+}
+function render(){
+ const month=$("monthFilter").value;
+ const all=customers.map(c=>totals(c.id,month));
+ $("totalTrips").textContent=all.reduce((s,x)=>s+x.count,0);
+ const bill=all.reduce((s,x)=>s+x.bill,0),paid=all.reduce((s,x)=>s+x.paid,0);
+ $("totalBill").textContent=money(bill);$("totalPaid").textContent=money(paid);$("totalDue").textContent=money(bill-paid);
+ $("summaryRows").innerHTML=customers.map(c=>{const x=totals(c.id,month);return `<tr><td>${safe(c.name)}</td><td>${x.count}</td><td>${money(x.bill)}</td><td>${money(x.paid)}</td><td>${money(x.bill-x.paid)}</td></tr>`}).join("")||'<tr><td colspan="5">No customers yet</td></tr>';
+ $("customerRows").innerHTML=customers.map(c=>{const x=totals(c.id);return `<tr><td>${safe(c.name)}</td><td>${safe(c.phone||"-")}</td><td>${x.count}</td><td>${money(x.bill-x.paid)}</td></tr>`}).join("");
+ renderLedger();
+}
+function renderLedger(){
+ const cid=$("ledgerCustomer").value,c=customers.find(x=>x.id===cid);
+ if(!c){$("ledgerSummary").textContent="Select a customer to view their ledger.";$("ledgerRows").innerHTML="";return}
+ const x=totals(cid);
+ $("ledgerSummary").innerHTML=`<b>${safe(c.name)}</b> · Trips: ${x.count} · Bill: ${money(x.bill)} · Paid: ${money(x.paid)} · <b>Balance: ${money(x.bill-x.paid)}</b>`;
+ const rows=[
+  ...trips.filter(t=>t.customerId===cid).map(t=>({date:t.date,kind:"Trip",count:t.count,rate:t.rate,debit:t.count*t.rate,credit:0,note:t.note})),
+  ...payments.filter(p=>p.customerId===cid).map(p=>({date:p.date,kind:"Payment received",count:"-",rate:"-",debit:0,credit:p.amount,note:p.note}))
+ ].sort((a,b)=>a.date.localeCompare(b.date));
+ $("ledgerRows").innerHTML=rows.map(r=>`<tr><td>${r.date}</td><td>${r.kind}${r.note?"<br>"+safe(r.note):""}</td><td>${r.count}</td><td>${r.rate==="-"?"-":money(r.rate)}</td><td>${r.debit?money(r.debit):"-"}</td><td>${r.credit?money(r.credit):"-"}</td></tr>`).join("")||'<tr><td colspan="6">No entries yet</td></tr>';
+}
+function subscribeData(){
+ stopListeners();
+ const collections=[["customers",customers],["trips",trips],["payments",payments]];
+ collections.forEach(([name])=>{
+  const unsub=onSnapshot(query(path(name),orderBy("createdAt","asc")),snap=>{
+   const data=snap.docs.map(d=>({id:d.id,...d.data()}));
+   if(name==="customers")customers=data;
+   if(name==="trips")trips=data;
+   if(name==="payments")payments=data;
+   fillSelects();render();
+  },err=>toast("Data sync error: "+err.message));
+  unsubscribers.push(unsub);
+ });
+ $("connection").textContent="● Cloud connected · Live sync enabled";
+}
+$("loginBtn").onclick=async()=>{try{await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value)}catch(e){toast(e.message)}};
+$("signupBtn").onclick=async()=>{try{await createUserWithEmailAndPassword(auth,$("email").value.trim(),$("password").value)}catch(e){toast(e.message)}};
+$("logoutBtn").onclick=()=>signOut(auth);
+onAuthStateChanged(auth,user=>{
+ currentUser=user;
+ $("loginPanel").classList.toggle("hidden",!!user);
+ $("app").classList.toggle("hidden",!user);
+ if(user){$("who").textContent="Signed in: "+user.email;subscribeData()}
+ else{stopListeners();customers=[];trips=[];payments=[];$("connection").textContent="Signed out"}
+});
+$("addCustomer").onclick=async()=>{
+ const name=$("customerName").value.trim(),phone=$("customerPhone").value.trim();
+ if(!name)return toast("Customer name enter karein");
+ try{await addDoc(path("customers"),{name,phone,createdAt:serverTimestamp()});$("customerName").value="";$("customerPhone").value="";toast("Customer saved")}
+ catch(e){toast(e.message)}
+};
+$("saveTrip").onclick=async()=>{
+ const customerId=$("tripCustomer").value,date=$("tripDate").value,count=Number($("tripCount").value),rate=Number($("tripRate").value);
+ if(!customerId||!date||!Number.isInteger(count)||count<1||rate<=0)return toast("Trip details sahi bharein");
+ try{await addDoc(path("trips"),{customerId,date,count,rate,note:$("tripNote").value.trim(),createdAt:serverTimestamp()});$("tripCount").value="";$("tripRate").value="";$("tripNote").value="";toast("Trip entry saved")}
+ catch(e){toast(e.message)}
+};
+$("savePayment").onclick=async()=>{
+ const customerId=$("paymentCustomer").value,date=$("paymentDate").value,amount=Number($("paymentAmount").value);
+ if(!customerId||!date||amount<=0)return toast("Payment details sahi bharein");
+ try{await addDoc(path("payments"),{customerId,date,amount,note:$("paymentNote").value.trim(),createdAt:serverTimestamp()});$("paymentAmount").value="";$("paymentNote").value="";toast("Payment saved")}
+ catch(e){toast(e.message)}
+};
+$("monthFilter").onchange=render;$("ledgerCustomer").onchange=renderLedger;
+document.querySelectorAll(".tabs button").forEach(btn=>btn.onclick=()=>{
+ document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b===btn));
+ ["dashboard","customers","trip","payment","ledger"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==btn.dataset.tab));
+});
+function reportHTML(customerList,monthLabel){
+ let html=`<h1>TRANSPORT HISAB PRO</h1><h2>Balance Statement</h2><p>Period: ${safe(monthLabel)}</p>`;
+ customerList.forEach(c=>{
+  const x=totals(c.id,monthLabel==="All time"?"":monthLabel);
+  html+=`<hr><h2>${safe(c.name)}</h2><p>Mobile: ${safe(c.phone||"-")}</p><p>Total trips: ${x.count}</p><p>Total bill: ${money(x.bill)} | Paid: ${money(x.paid)} | Balance: <b>${money(x.bill-x.paid)}</b></p>`;
+  const rows=[...trips.filter(t=>t.customerId===c.id&&(!monthLabel||monthLabel==="All time"||t.date.startsWith(monthLabel))).map(t=>({date:t.date,desc:`${t.count} trip(s) × ${money(t.rate)}`,debit:t.count*t.rate,credit:0})),...payments.filter(p=>p.customerId===c.id&&(!monthLabel||monthLabel==="All time"||p.date.startsWith(monthLabel))).map(p=>({date:p.date,desc:"Payment received",debit:0,credit:p.amount}))].sort((a,b)=>a.date.localeCompare(b.date));
+  html+='<table><tr><th>Date</th><th>Description</th><th>Bill</th><th>Paid</th></tr>'+rows.map(r=>`<tr><td>${r.date}</td><td>${r.desc}</td><td>${r.debit?money(r.debit):"-"}</td><td>${r.credit?money(r.credit):"-"}</td></tr>`).join("")+'</table>';
+ });
+ return html;
+}
+function printReport(html){
+ const w=window.open("","_blank");
+ if(!w)return toast("Please allow pop-ups to save PDF");
+ w.document.write(`<html><head><title>Transport Statement</title><style>body{font:14px Arial;padding:24px;color:#172033}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border:1px solid #ccc;padding:7px;text-align:left}hr{margin-top:25px}</style></head><body>${html}<script>window.onload=()=>window.print()<\/script></body></html>`);
+ w.document.close();
+}
+$("customerPdf").onclick=()=>{const c=customers.find(x=>x.id===$("ledgerCustomer").value);if(!c)return toast("Customer select karein");printReport(reportHTML([c],"All time"))};
+$("monthlyPdf").onclick=()=>{const m=$("monthFilter").value;printReport(reportHTML(customers,m||"All time"))};
+</script>
+</body>
+</html>
